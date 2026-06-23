@@ -1,0 +1,179 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { createSemesterSchema, type CreateSemesterInput } from '@/validators/semesterValidator';
+import { Calendar, Plus, Loader2, ArrowRight } from 'lucide-react';
+import { toast } from 'sonner';
+
+// Importações dos novos componentes do shadcn/ui
+import { 
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+
+export const Route = createFileRoute('/')({
+  component: DashboardSemestres,
+});
+
+function DashboardSemestres() {
+  const queryClient = useQueryClient();
+  const [newSemesterName, setNewSemesterName] = useState('');
+  const [isModalOpen, setIsModalOpen] = useState(false); // Controla a abertura do modal
+
+  // 1. BUSCAR SEMESTRES (TanStack Query)
+  const { data: semesters, isLoading, isError } = useQuery({
+    queryKey: ['semesters'],
+    queryFn: async () => {
+      const response = await api.get('/semesters');
+      return response.data;
+    },
+  });
+
+  // 2. CADASTRAR SEMESTRE (Mutation)
+  const { mutate: handleCreateSemester, isPending } = useMutation({
+    mutationFn: async (data: CreateSemesterInput) => {
+      const response = await api.post('/semesters', data);
+      return response.data;
+    },
+    onSuccess: () => {
+      toast.success('Semestre letivo criado com sucesso!');
+      setNewSemesterName('');
+      setIsModalOpen(false); // Fecha o modal automaticamente
+      queryClient.invalidateQueries({ queryKey: ['semesters'] });
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.error || 'Erro ao criar semestre.');
+    },
+  });
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = createSemesterSchema.safeParse({ name: newSemesterName });
+    
+    if (!result.success) {
+      toast.error(result.error.issues[0].message);
+      return;
+    }
+    handleCreateSemester(result.data);
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto p-6 space-y-8 mt-6">
+      {/* Cabeçalho */}
+      <div className="flex justify-between items-center border-b pb-5">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Gerenciador de Horários</h1>
+          <p className="text-slate-500 text-sm mt-1">Selecione ou crie um semestre letivo para gerenciar as grades.</p>
+        </div>
+
+        {/* Modal do shadcn/ui para Criar Semestre */}
+        <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+          <DialogTrigger asChild>
+            <button className="bg-indigo-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2 shadow-sm">
+              <Plus className="w-4 h-4" /> Novo Semestre
+            </button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Criar Novo Período</DialogTitle>
+              <DialogDescription>
+                Insira a identificação do semestre letivo. Exemplo: 2026.1
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={onSubmit} className="space-y-4 pt-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Identificação</label>
+                <input 
+                  type="text" 
+                  placeholder="Ex: 2026.1"
+                  value={newSemesterName}
+                  onChange={(e) => setNewSemesterName(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-slate-50 focus:bg-white"
+                />
+              </div>
+              <button 
+                type="submit"
+                disabled={isPending}
+                className="w-full bg-indigo-600 text-white text-sm font-medium py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 disabled:bg-slate-300"
+              >
+                {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Salvar Semestre'}
+              </button>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Tabela do shadcn/ui para Listagem */}
+      <div className="bg-white border rounded-xl shadow-sm overflow-hidden">
+        <div className="p-4 border-b bg-slate-50/70 flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-slate-500" />
+          <h2 className="font-semibold text-slate-700 text-sm">Períodos Letivos Ativos</h2>
+        </div>
+
+        {isLoading && (
+          <div className="flex justify-center items-center p-12 text-slate-400 gap-2 text-sm">
+            <Loader2 className="w-5 h-5 animate-spin" /> Buscando dados do Express...
+          </div>
+        )}
+
+        {isError && (
+          <div className="p-6 text-center text-red-600 text-sm">
+            Erro ao conectar ao servidor. Certifique-se de que o back-end está ativo.
+          </div>
+        )}
+
+        {!isLoading && semesters?.length === 0 && (
+          <div className="p-12 text-center text-slate-400 text-sm border-dashed m-4 border rounded-lg">
+            Nenhum período cadastrado. Clique em "Novo Semestre" para começar.
+          </div>
+        )}
+
+        {!isLoading && semesters?.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[150px]">Identificação</TableHead>
+                <TableHead>Identificador Único (ID)</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {semesters.map((semester: any) => (
+                <TableRow key={semester.id} className="group">
+                  <TableCell className="font-bold text-slate-900">
+                    <span className="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md text-xs">
+                      {semester.name}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-slate-400 font-mono text-xs">{semester.id}</TableCell>
+                  <TableCell className="text-right">
+                    <Link 
+                      to="/semestre/$id" 
+                      params={{ id: semester.id }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-md hover:bg-indigo-600 hover:text-white transition-all shadow-sm"
+                    >
+                      Acessar Painel <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+    </div>
+  );
+}
