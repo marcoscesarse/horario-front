@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as CursosRouteImport } from './routes/cursos'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SemestreIdRouteImport } from './routes/semestre/$id'
+import { Route as ComponentsAbaDisciplinasRouteImport } from './routes/components/AbaDisciplinas'
 import { Route as PublicProfTokenRouteImport } from './routes/public/prof/$token'
 
 const CursosRoute = CursosRouteImport.update({
@@ -29,6 +30,12 @@ const SemestreIdRoute = SemestreIdRouteImport.update({
   path: '/semestre/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ComponentsAbaDisciplinasRoute =
+  ComponentsAbaDisciplinasRouteImport.update({
+    id: '/components/AbaDisciplinas',
+    path: '/components/AbaDisciplinas',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PublicProfTokenRoute = PublicProfTokenRouteImport.update({
   id: '/public/prof/$token',
   path: '/public/prof/$token',
@@ -38,12 +45,14 @@ const PublicProfTokenRoute = PublicProfTokenRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cursos': typeof CursosRoute
+  '/components/AbaDisciplinas': typeof ComponentsAbaDisciplinasRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cursos': typeof CursosRoute
+  '/components/AbaDisciplinas': typeof ComponentsAbaDisciplinasRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
@@ -51,20 +60,38 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/cursos': typeof CursosRoute
+  '/components/AbaDisciplinas': typeof ComponentsAbaDisciplinasRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
+  fullPaths:
+    | '/'
+    | '/cursos'
+    | '/components/AbaDisciplinas'
+    | '/semestre/$id'
+    | '/public/prof/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
-  id: '__root__' | '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
+  to:
+    | '/'
+    | '/cursos'
+    | '/components/AbaDisciplinas'
+    | '/semestre/$id'
+    | '/public/prof/$token'
+  id:
+    | '__root__'
+    | '/'
+    | '/cursos'
+    | '/components/AbaDisciplinas'
+    | '/semestre/$id'
+    | '/public/prof/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CursosRoute: typeof CursosRoute
+  ComponentsAbaDisciplinasRoute: typeof ComponentsAbaDisciplinasRoute
   SemestreIdRoute: typeof SemestreIdRoute
   PublicProfTokenRoute: typeof PublicProfTokenRoute
 }
@@ -92,6 +119,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SemestreIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/components/AbaDisciplinas': {
+      id: '/components/AbaDisciplinas'
+      path: '/components/AbaDisciplinas'
+      fullPath: '/components/AbaDisciplinas'
+      preLoaderRoute: typeof ComponentsAbaDisciplinasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/public/prof/$token': {
       id: '/public/prof/$token'
       path: '/public/prof/$token'
@@ -105,6 +139,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CursosRoute: CursosRoute,
+  ComponentsAbaDisciplinasRoute: ComponentsAbaDisciplinasRoute,
   SemestreIdRoute: SemestreIdRoute,
   PublicProfTokenRoute: PublicProfTokenRoute,
 }

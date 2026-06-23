@@ -1,0 +1,198 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+export const Route = createFileRoute('/components/AbaDisciplinas')({
+  component: RouteComponent,
+})
+
+function RouteComponent() {
+  return <div>Hello "/components/AbaDisciplinas"!</div>
+}
+import React, { useState } from 'react';
+import { Plus, BookOpen, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner'; // ou o seu gerenciador de toasts
+import { api } from '@/lib/api'; // ajuste o caminho da sua API
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+export function AbaDisciplinas() {
+  const queryClient = useQueryClient();
+
+  // Estados locais do formulário de criação
+  const [globalSubNome, setGlobalSubNome] = useState('');
+  const [globalSubCodigo, setGlobalSubCodigo] = useState('');
+
+  // Estados locais para o Modal de Edição
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [editSubNome, setEditSubNome] = useState('');
+  const [editSubCodigo, setEditSubCodigo] = useState('');
+
+  // 1. Query para buscar as disciplinas
+  const { data: globalSubjects, isLoading: loadingGlobalSubjects } = useQuery({
+    queryKey: ['globalSubjects'],
+    queryFn: async () => {
+      const response = await api.get('/subjects');
+      return response.data;
+    },
+  });
+
+  // 2. Mutation: Criar Disciplina
+  const createGlobalSubjectMutation = useMutation({
+    mutationFn: async (payload: { nome: string; codigo: string }) =>
+      await api.post('/subjects', payload),
+    onSuccess: () => {
+      toast.success('Disciplina criada com sucesso!');
+      setGlobalSubNome('');
+      setGlobalSubCodigo('');
+      queryClient.invalidateQueries({ queryKey: ['globalSubjects'] });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao criar disciplina'),
+  });
+
+  // 3. Mutation: Editar Disciplina
+  const updateGlobalSubjectMutation = useMutation({
+    mutationFn: async (payload: { id: string; nome: string; codigo: string }) =>
+      await api.put(`/subjects/${payload.id}`, { nome: payload.nome, codigo: payload.codigo }),
+    onSuccess: () => {
+      toast.success('Disciplina atualizada com sucesso!');
+      queryClient.invalidateQueries({ queryKey: ['globalSubjects'] });
+      setIsEditModalOpen(false);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao atualizar disciplina'),
+  });
+
+  // 4. Mutation: Excluir Disciplina
+  const deleteGlobalSubjectMutation = useMutation({
+    mutationFn: async (id: string) => await api.delete(`/subjects/${id}`),
+    onSuccess: () => {
+      toast.success('Disciplina removida do catálogo global.');
+      queryClient.invalidateQueries({ queryKey: ['globalSubjects'] });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao excluir disciplina.'),
+  });
+
+  const handleOpenEdit = (sub: any) => {
+    setEditingSubjectId(sub.id);
+    setEditSubNome(sub.nome);
+    setEditSubCodigo(sub.codigo);
+    setIsEditModalOpen(true);
+  };
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start animate-fade-in">
+      {/* Formulário de Cadastro Lateral */}
+      <div className="border bg-slate-50/60 p-4 rounded-xl space-y-3 shadow-sm">
+        <h3 className="font-bold text-xs text-slate-700 uppercase tracking-wider flex items-center gap-1">
+          <Plus className="w-4 h-4 text-indigo-600" /> Nova Matéria Base
+        </h3>
+        <div className="space-y-2">
+          <div>
+            <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Nome da Disciplina</label>
+            <input type="text" placeholder="Ex: Estruturas de Dados" value={globalSubNome} onChange={(e) => setGlobalSubNome(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500" />
+          </div>
+          <div>
+            <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Sigla / Código</label>
+            <input type="text" placeholder="Ex: ED" value={globalSubCodigo} onChange={(e) => setGlobalSubCodigo(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white uppercase focus:outline-indigo-500" />
+          </div>
+          <button 
+            onClick={() => createGlobalSubjectMutation.mutate({ nome: globalSubNome, codigo: globalSubCodigo })}
+            disabled={createGlobalSubjectMutation.isPending || !globalSubNome || !globalSubCodigo}
+            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold p-2 text-xs rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-40 mt-2"
+          >
+            {createGlobalSubjectMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Salvar no Catálogo'}
+          </button>
+        </div>
+      </div>
+
+      {/* Lista do Catálogo */}
+      <div className="md:col-span-2 border rounded-xl bg-white overflow-hidden shadow-sm">
+        <div className="p-3 bg-slate-50 border-b font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
+          <BookOpen className="w-4 h-4 text-slate-500" /> Catálogo Institucional de Disciplinas
+        </div>
+        
+        {loadingGlobalSubjects ? (
+          <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Carregando catálogo...
+          </div>
+        ) : globalSubjects?.length === 0 ? (
+          <p className="p-8 text-center text-xs text-slate-400 italic">Nenhuma disciplina cadastrada de forma global ainda.</p>
+        ) : (
+          <div className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-slate-50/50 hover:bg-slate-50/50 text-[10px] font-bold uppercase tracking-wider">
+                  <th className="p-2.5 pl-4 text-left">Código/Sigla</th>
+                  <th className="p-2.5 text-left">Nome da Disciplina</th>
+                  <th className="p-2.5 text-center w-24">Ações</th>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {globalSubjects?.map((sub: any) => (
+                  <TableRow key={sub.id} className="hover:bg-slate-50/40 text-xs">
+                    <TableCell className="p-2.5 pl-4 font-mono font-bold text-slate-600">{sub.codigo}</TableCell>
+                    <TableCell className="p-2.5 font-medium text-slate-900">{sub.nome}</TableCell>
+                    <TableCell className="p-2.5 text-center flex items-center justify-center gap-1">
+                      <button onClick={() => handleOpenEdit(sub)} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (confirm(`Tem certeza que deseja excluir ${sub.nome}?`)) {
+                            deleteGlobalSubjectMutation.mutate(sub.id);
+                          }
+                        }}
+                        className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+
+      {/* Dialog Modal do shadcn/ui para Edição */}
+      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Editar Disciplina Base</DialogTitle>
+            <DialogDescription>Modifique as informações de identificação global da disciplina.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Nome da Disciplina</label>
+              <input type="text" value={editSubNome} onChange={(e) => setEditSubNome(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-slate-50 focus:bg-white" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Sigla / Código</label>
+              <input type="text" value={editSubCodigo} onChange={(e) => setEditSubCodigo(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-xs uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-slate-50 focus:bg-white" />
+            </div>
+            <button 
+              onClick={() => editingSubjectId && updateGlobalSubjectMutation.mutate({ id: editingSubjectId, nome: editSubNome, codigo: editSubCodigo })}
+              disabled={updateGlobalSubjectMutation.isPending || !editSubNome || !editSubCodigo}
+              className="w-full bg-indigo-600 text-white text-sm font-medium py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
+            >
+              {updateGlobalSubjectMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Salvar Alterações'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

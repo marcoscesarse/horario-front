@@ -24,6 +24,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 
+import { AbaDisciplinas } from './components/AbaDisciplinas';
 export const Route = createFileRoute('/')({
   component: DashboardSemestres,
 });
@@ -32,11 +33,15 @@ function DashboardSemestres() {
   const queryClient = useQueryClient();
   
   // =========================================================================
-  // ESTADOS ORIGINAIS + NOVOS ESTADOS (CURSO E MATRIZ)
+  // ESTADOS ORIGINAIS + NOVOS ESTADOS (CURSO, MATRIZ E CATALOGO)
   // =========================================================================
-  const [activeTab, setActiveTab] = useState<'semestres' | 'cursos'>('semestres');
+  const [activeTab, setActiveTab] = useState<'semestres' | 'cursos' | 'disciplinas'>('semestres');
   const [newSemesterName, setNewSemesterName] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Estados para Criação de Disciplinas Globais
+  const [globalSubNome, setGlobalSubNome] = useState('');
+  const [globalSubCodigo, setGlobalSubCodigo] = useState('');
 
   // Estados para Criação de Curso
   const [courseName, setCourseName] = useState('');
@@ -51,7 +56,7 @@ function DashboardSemestres() {
   const [matrixPodeDividir, setMatrixPodeDividir] = useState(false);
 
   // =========================================================================
-  // QUERIES E MUTATIONS (SEMRESTRADOS E CURSOS)
+  // QUERIES E MUTATIONS (SEMESTRES, CURSOS E CATALOGO GLOBAL)
   // =========================================================================
   
   // 1. Semestres (Original)
@@ -66,10 +71,10 @@ function DashboardSemestres() {
     queryFn: async () => (await api.get('/courses')).data,
   });
 
-  // 3. Disciplinas Puras (Novo)
-  const { data: globalSubjects } = useQuery({
+  // 3. Disciplinas Puras Globais (Novo)
+  const { data: globalSubjects, isLoading: loadingGlobalSubjects } = useQuery({
     queryKey: ['globalSubjects'],
-    queryFn: async () => (await api.get('/subjects')).data, // Ajuste para sua rota de disciplinas se necessário
+    queryFn: async () => (await api.get('/subjects')).data, 
   });
 
   // 4. Matriz Curricular do Curso Selecionado (Novo)
@@ -128,6 +133,17 @@ function DashboardSemestres() {
     },
   });
 
+  // Mutation: Criar Disciplina Global (Novo)
+  const createGlobalSubjectMutation = useMutation({
+    mutationFn: async (newSub: { nome: string; codigo: string }) => await api.post('/subjects', newSub),
+    onSuccess: () => {
+      toast.success('Disciplina adicionada ao catálogo global!');
+      queryClient.invalidateQueries({ queryKey: ['globalSubjects'] });
+      setGlobalSubNome(''); setGlobalSubCodigo('');
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao cadastrar disciplina'),
+  });
+
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const result = createSemesterSchema.safeParse({ name: newSemesterName });
@@ -148,7 +164,6 @@ function DashboardSemestres() {
           <p className="text-slate-500 text-sm mt-1">Gerencie os períodos ativos e a estrutura básica das matrizes curriculares dos cursos.</p>
         </div>
 
-        {/* Mantém o botão do Semestre ativo no cabeçalho se a aba for semestres */}
         {activeTab === 'semestres' && (
           <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
             <DialogTrigger asChild>
@@ -193,10 +208,18 @@ function DashboardSemestres() {
         >
           Cursos & Matrizes Base
         </button>
+        <button
+          onClick={() => setActiveTab('disciplinas')}
+          className={`pb-3 text-sm font-semibold border-b-2 px-1 transition-all ${
+            activeTab === 'disciplinas' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Catálogo de Disciplinas (Global)
+        </button>
       </div>
 
-      {/* CONTEÚDO RENDERIZADO CONFORME A ABA SELECIONADA */}
-      {activeTab === 'semestres' ? (
+      {/* CONTEÚDO RENDERIZADO VIA CONTROLE DE ESTADO DA ABA */}
+      {activeTab === 'semestres' && (
         <div className="bg-white border rounded-xl shadow-sm overflow-hidden">
           <div className="p-4 border-b bg-slate-50/70 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-slate-500" />
@@ -254,8 +277,9 @@ function DashboardSemestres() {
             </Table>
           )}
         </div>
-      ) : (
-        /* ABA ADICIONADA: CURSOS E MATRIZES CURRICULARES */
+      )}
+
+      {activeTab === 'cursos' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           
           {/* LADO ESQUERDO: CRIAR E SELECIONAR CURSO */}
@@ -433,9 +457,11 @@ function DashboardSemestres() {
               </div>
             )}
           </div>
-
         </div>
       )}
+
+      {/* ABA 3: CATÁLOGO GLOBAL DE DISCIPLINAS */}
+      {activeTab === 'disciplinas' &&  < AbaDisciplinas />}
 
     </div>
   );
