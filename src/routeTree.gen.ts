@@ -9,10 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as CursosRouteImport } from './routes/cursos'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SemestreIdRouteImport } from './routes/semestre/$id'
 import { Route as PublicProfTokenRouteImport } from './routes/public/prof/$token'
 
+const CursosRoute = CursosRouteImport.update({
+  id: '/cursos',
+  path: '/cursos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -31,36 +37,47 @@ const PublicProfTokenRoute = PublicProfTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cursos': typeof CursosRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cursos': typeof CursosRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/cursos': typeof CursosRoute
   '/semestre/$id': typeof SemestreIdRoute
   '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/semestre/$id' | '/public/prof/$token'
+  fullPaths: '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/semestre/$id' | '/public/prof/$token'
-  id: '__root__' | '/' | '/semestre/$id' | '/public/prof/$token'
+  to: '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
+  id: '__root__' | '/' | '/cursos' | '/semestre/$id' | '/public/prof/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CursosRoute: typeof CursosRoute
   SemestreIdRoute: typeof SemestreIdRoute
   PublicProfTokenRoute: typeof PublicProfTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/cursos': {
+      id: '/cursos'
+      path: '/cursos'
+      fullPath: '/cursos'
+      preLoaderRoute: typeof CursosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CursosRoute: CursosRoute,
   SemestreIdRoute: SemestreIdRoute,
   PublicProfTokenRoute: PublicProfTokenRoute,
 }
