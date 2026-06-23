@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SemestreIdRouteImport } from './routes/semestre/$id'
+import { Route as PublicProfTokenRouteImport } from './routes/public/prof/$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +23,40 @@ const SemestreIdRoute = SemestreIdRouteImport.update({
   path: '/semestre/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PublicProfTokenRoute = PublicProfTokenRouteImport.update({
+  id: '/public/prof/$token',
+  path: '/public/prof/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/semestre/$id': typeof SemestreIdRoute
+  '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/semestre/$id': typeof SemestreIdRoute
+  '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/semestre/$id': typeof SemestreIdRoute
+  '/public/prof/$token': typeof PublicProfTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/semestre/$id'
+  fullPaths: '/' | '/semestre/$id' | '/public/prof/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/semestre/$id'
-  id: '__root__' | '/' | '/semestre/$id'
+  to: '/' | '/semestre/$id' | '/public/prof/$token'
+  id: '__root__' | '/' | '/semestre/$id' | '/public/prof/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SemestreIdRoute: typeof SemestreIdRoute
+  PublicProfTokenRoute: typeof PublicProfTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +75,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SemestreIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/public/prof/$token': {
+      id: '/public/prof/$token'
+      path: '/public/prof/$token'
+      fullPath: '/public/prof/$token'
+      preLoaderRoute: typeof PublicProfTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SemestreIdRoute: SemestreIdRoute,
+  PublicProfTokenRoute: PublicProfTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
