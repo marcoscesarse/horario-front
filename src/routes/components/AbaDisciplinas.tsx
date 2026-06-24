@@ -8,7 +8,7 @@ function RouteComponent() {
   return <div>Hello "/components/AbaDisciplinas"!</div>
 }
 import React, { useState } from 'react';
-import { Plus, BookOpen, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { Plus, BookOpen, Pencil, Trash2, Loader2, Upload} from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner'; // ou o seu gerenciador de toasts
 import { api } from '@/lib/api'; // ajuste o caminho da sua API
@@ -84,6 +84,30 @@ export function AbaDisciplinas() {
     onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao excluir disciplina.'),
   });
 
+  // Mutation CSV
+
+  const importCSVMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return await api.post('/import/subjects', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(`Importação concluída! ${res.data.importadosComSucesso} disciplinas adicionadas.`);
+      queryClient.invalidateQueries({ queryKey: ['globalSubjects'] });
+    },
+    onError: () => toast.error('Erro ao processar o arquivo CSV. Verifique a estrutura.')
+  });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      importCSVMutation.mutate(file);
+    }
+  };
+
   const handleOpenEdit = (sub: any) => {
     setEditingSubjectId(sub.id);
     setEditSubNome(sub.nome);
@@ -120,7 +144,16 @@ export function AbaDisciplinas() {
       {/* Lista do Catálogo */}
       <div className="md:col-span-2 border rounded-xl bg-white overflow-hidden shadow-sm">
         <div className="p-3 bg-slate-50 border-b font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-slate-500" /> Catálogo Institucional de Disciplinas
+          <BookOpen className="w-4 h-4 text-slate-500" /> Catálogo Institucional de Disciplinas 
+          <label className="cursor-pointer inline-flex items-center gap-1.5 bg-white border hover:bg-slate-50 text-slate-700 font-semibold text-[11px] px-2.5 py-1 rounded-lg shadow-sm transition-all">
+            {importCSVMutation.isPending ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+            ) : (
+              <Upload className="w-3.5 h-3.5 text-slate-500" />
+            )}
+            <span>Importar CSV</span>
+            <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" disabled={importCSVMutation.isPending} />
+          </label>
         </div>
         
         {loadingGlobalSubjects ? (

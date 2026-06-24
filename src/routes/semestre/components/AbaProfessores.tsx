@@ -1,155 +1,281 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
+import { Plus, Users, Pencil, Trash2, Loader2, Upload, Link2, Check, Mail, CheckCircle2, Clock } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { Plus, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+  TableHead
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
-export function AbaProfessores({ semesterId }: { semesterId: string }) {
+interface AbaProfessoresProps {
+  semesterId?: string;
+}
+
+export function AbaProfessores({ semesterId }: AbaProfessoresProps) {
   const queryClient = useQueryClient();
+  
+  // Estados para Cadastro
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
-  const [editingTeacherId, setEditingTeacherId] = useState<string | null>(null);
 
-  // Busca os professores associados a este semestre
-  const { data: teachers, isLoading } = useQuery({
+  // Estados para Edição
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingTeacherId, setEditingTeacherId] = useState<string | null>(null);
+  const [editTeacherName, setEditTeacherName] = useState('');
+  const [editTeacherEmail, setEditTeacherEmail] = useState('');
+
+  // Estado para feedback visual de link copiado (guarda o ID do prof copiado temporariamente)
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // 1. Query para buscar os professores
+  const { data: teachers, isLoading: loadingTeachers } = useQuery({
     queryKey: ['teachers', semesterId],
     queryFn: async () => {
-      const response = await api.get(`/teachers/semester/${semesterId}`);
+      const url = semesterId ? `/teachers?semesterId=${semesterId}` : '/teachers';
+      const response = await api.get(url);
       return response.data;
     },
   });
 
+  // 2. Mutation: Criar Professor Manualmente (incluindo email)
   const createTeacherMutation = useMutation({
-    mutationFn: async (newTeacher: { name: string; email: string; SemesterId: string }) => {
-      return await api.post('/teachers', newTeacher);
-    },
+    mutationFn: async (payload: { name: string; email: string }) => 
+      await api.post('/teachers', { ...payload, SemesterId: semesterId }),
     onSuccess: () => {
+      toast.success('Professor cadastrado com sucesso!');
+      setTeacherName('');
+      setTeacherEmail('');
       queryClient.invalidateQueries({ queryKey: ['teachers', semesterId] });
-      resetForm();
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao cadastrar professor'),
   });
 
+  // 3. Mutation: Editar Professor
   const updateTeacherMutation = useMutation({
-    mutationFn: async ({ id, name, email }: { id: string; name: string; email: string }) => {
-      return await api.put(`/teachers/${id}`, { name, email });
-    },
+    mutationFn: async (payload: { id: string; name: string; email: string }) => 
+      await api.put(`/teachers/${payload.id}`, payload),
     onSuccess: () => {
+      toast.success('Cadastro do professor atualizado!');
       queryClient.invalidateQueries({ queryKey: ['teachers', semesterId] });
-      resetForm();
+      setIsEditModalOpen(false);
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao atualizar professor'),
   });
 
+  // 4. Mutation: Importar CSV (Back-end precisa mapear a coluna 'email' se houver)
+  const importCSVMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const url = semesterId ? `/import/teachers?semesterId=${semesterId}` : '/import/teachers';
+      return await api.post(url, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+    },
+    onSuccess: (res) => {
+      toast.success(`Importação concluída! ${res.data.total} professores adicionados.`);
+      queryClient.invalidateQueries({ queryKey: ['teachers', semesterId] });
+    },
+    onError: () => toast.error('Erro ao processar o arquivo CSV.')
+  });
+
+  // 5. Mutation: Excluir Professor
   const deleteTeacherMutation = useMutation({
-    mutationFn: async (id: string) => {
-      return await api.delete(`/teachers/${id}`);
-    },
+    mutationFn: async (id: string) => await api.delete(`/teachers/${id}`),
     onSuccess: () => {
+      toast.success('Professor removido.');
       queryClient.invalidateQueries({ queryKey: ['teachers', semesterId] });
     },
   });
 
-  const resetForm = () => {
-    setTeacherName('');
-    setTeacherEmail('');
-    setEditingTeacherId(null);
+  const handleOpenEdit = (prof: any) => {
+    setEditingTeacherId(prof.id);
+    setEditTeacherName(prof.name);
+    setEditTeacherEmail(prof.email || '');
+    setIsEditModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!teacherName || !teacherEmail) return;
+  const handleCopyLink = (prof: any) => {
+    // Extrai o token de acesso do objeto do professor
+    const token = prof.access_token;
 
-    if (editingTeacherId) {
-      updateTeacherMutation.mutate({ id: editingTeacherId, name: teacherName, email: teacherEmail });
-    } else {
-      createTeacherMutation.mutate({ name: teacherName, email: teacherEmail, SemesterId: semesterId });
+    if (!token) {
+      toast.error('Este professor ainda não possui um token de acesso gerado.');
+      return;
     }
+
+    // Monta a URL apontando para a rota pública usando o token
+    const link = `${window.location.origin}/public/prof/${token}`;
+    
+    navigator.clipboard.writeText(link);
+    
+    setCopiedId(prof.id);
+    toast.success('Link com token de acesso copiado!');
+    
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) importCSVMutation.mutate(file);
   };
 
   return (
-    <div className="flex flex-col md:flex-row gap-6">
-      {/* Formulário Lateral */}
-      <div className="w-full md:w-80 border p-4 rounded-lg bg-slate-50 h-fit space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-sm text-slate-800">
-            {editingTeacherId ? 'Editar Professor' : 'Cadastrar Professor'}
-          </h3>
-          {editingTeacherId && (
-            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 p-1">
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-3">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start animate-fade-in">
+      
+      {/* Formulário de Cadastro Lateral */}
+      <div className="border bg-slate-50/60 p-4 rounded-xl space-y-3 shadow-sm">
+        <h3 className="font-bold text-xs text-slate-700 uppercase tracking-wider flex items-center gap-1">
+          <Plus className="w-4 h-4 text-indigo-600" /> Novo Docente
+        </h3>
+        <div className="space-y-2">
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">Nome Completo</label>
-            <input type="text" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} className="w-full border rounded-lg p-2 text-sm bg-white" placeholder="Ex: Dr. Alan Turing" required />
+            <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Nome Completo</label>
+            <input type="text" placeholder="Ex: Alan Turing" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500" />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">E-mail institucional</label>
-            <input type="email" value={teacherEmail} onChange={(e) => setTeacherEmail(e.target.value)} className="w-full border rounded-lg p-2 text-sm bg-white" placeholder="turing@universidade.edu" required />
+            <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">E-mail institucional</label>
+            <input type="email" placeholder="Ex: turing@faculdade.edu" value={teacherEmail} onChange={(e) => setTeacherEmail(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500" />
           </div>
-          <button type="submit" disabled={createTeacherMutation.isPending || updateTeacherMutation.isPending} className="w-full text-white rounded-lg p-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 flex items-center justify-center gap-2">
-            {createTeacherMutation.isPending || updateTeacherMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Plus className="w-4 h-4" /> Gravar</>}
+          <button 
+            onClick={() => createTeacherMutation.mutate({ name: teacherName, email: teacherEmail })}
+            disabled={createTeacherMutation.isPending || !teacherName.trim()}
+            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold p-2 text-xs rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-40 mt-2"
+          >
+            {createTeacherMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Cadastrar Professor'}
           </button>
-        </form>
+        </div>
       </div>
 
-      {/* Tabela de Listagem */}
-      <div className="flex-1">
-        {isLoading ? (
-          <div className="text-center p-8 text-sm text-slate-400">Carregando professores...</div>
+      {/* Lista de Professores */}
+      <div className="md:col-span-2 border rounded-xl bg-white overflow-hidden shadow-sm">
+        <div className="flex justify-between items-center p-3 bg-slate-50 border-b">
+          <div className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
+            <Users className="w-4 h-4 text-slate-500" /> Corpo Docente
+          </div>
+          
+          <label className="cursor-pointer inline-flex items-center gap-1.5 bg-white border hover:bg-slate-50 text-slate-700 font-semibold text-[11px] px-2.5 py-1 rounded-lg shadow-sm transition-all">
+            {importCSVMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" /> : <Upload className="w-3.5 h-3.5 text-slate-500" />}
+            <span>Importar CSV</span>
+            <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" disabled={importCSVMutation.isPending} />
+          </label>
+        </div>
+        
+        {loadingTeachers ? (
+          <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Carregando docentes...
+          </div>
         ) : teachers?.length === 0 ? (
-          <div className="border border-dashed rounded-lg p-12 text-center text-sm text-slate-400">Nenhum professor cadastrado.</div>
+          <p className="p-8 text-center text-xs text-slate-400 italic">Nenhum professor cadastrado ainda.</p>
         ) : (
-          <div className="border rounded-lg overflow-hidden">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-slate-700 font-medium">
-                <tr>
-                  <th className="p-3">Nome</th>
-                  <th className="p-3">E-mail</th>
-                  <th className="p-3 text-center">Status</th>
-                  <th className="p-3 text-center">Link</th>
-                  <th className="p-3 text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {teachers?.map((teacher: any) => {
-                  const linkPublico = `${window.location.origin}/public/prof/${teacher.access_token}`;
-                  const jaPreencheu = !!teacher.TeacherPreference;
-
-                  return (
-                    <tr key={teacher.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-medium text-slate-900">{teacher.name}</td>
-                      <td className="p-3 text-slate-600">{teacher.email}</td>
-                      <td className="p-3 text-center">
-                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full ${jaPreencheu ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
-                          {jaPreencheu ? 'Preenchido' : 'Pendente'}
+          <div className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-slate-50/50 hover:bg-slate-50/50 text-[10px] font-bold uppercase tracking-wider">
+                  <TableHead className="pl-4">Nome do Professor</TableHead>
+                  <TableHead>E-mail</TableHead>
+                  <TableHead className="text-center w-32">Disponibilidade</TableHead>
+                  <th className="p-2.5 text-center w-36">Ações</th>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {teachers?.map((prof: any) => (
+                  <TableRow key={prof.id} className="hover:bg-slate-50/40 text-xs">
+                    <TableCell className="p-2.5 pl-4 font-medium text-slate-900">{prof.name}</TableCell>
+                    <TableCell className="p-2.5 text-slate-500 font-mono text-[11px]">
+                      {prof.email ? (
+                        <span className="flex items-center gap-1"><Mail className="w-3 h-3 text-slate-400" /> {prof.email}</span>
+                      ) : (
+                        <span className="text-slate-400 italic font-light">Não informado</span>
+                      )}
+                    </TableCell>
+                    
+                    {/* NOVA COLUNA: STATUS DE RESPOSTA */}
+                    <TableCell className="p-2.5 text-center">
+                      {prof.is_configured ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wide bg-emerald-50 border border-emerald-200 text-emerald-700">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Respondido
                         </span>
-                      </td>
-                      <td className="p-3 text-center">
-                        <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(linkPublico);
-                            alert(`Link copiado para ${teacher.name}!`);
-                          }}
-                          className="text-xs bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 border px-2 py-1 rounded-lg font-medium text-slate-600"
-                        >
-                          Copiar Link
-                        </button>
-                      </td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button onClick={() => { setEditingTeacherId(teacher.id); setTeacherName(teacher.name); setTeacherEmail(teacher.email); }} className="p-1.5 text-slate-500 hover:text-amber-600 rounded"><Pencil className="w-4 h-4" /></button>
-                          <button onClick={() => { if (window.confirm(`Excluir ${teacher.name}?`)) deleteTeacherMutation.mutate(teacher.id); }} className="p-1.5 text-slate-500 hover:text-red-600 rounded"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wide bg-amber-50 border border-amber-200 text-amber-700">
+                          <Clock className="w-3 h-3 text-amber-500" /> Pendente
+                        </span>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="p-2.5 text-center flex items-center justify-center gap-1">
+                      {/* Botão Copiar Link */}
+                      <button
+                        onClick={() => handleCopyLink(prof)}
+                        className="p-1 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
+                        title="Copiar link com token de acesso"
+                      >
+                        {copiedId === prof.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Link2 className="w-3.5 h-3.5" />}
+                      </button>
+                      
+                      {/* Botão Editar */}
+                      <button
+                        onClick={() => handleOpenEdit(prof)}
+                        className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                        title="Editar professor"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+
+                      {/* Botão Excluir */}
+                      <button
+                        onClick={() => { if (confirm(`Deseja remover ${prof.name}?`)) deleteTeacherMutation.mutate(prof.id); }}
+                        className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                        title="Excluir professor"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
       </div>
+
+      {/* Dialog Modal do shadcn/ui para Edição de Professor */}
+      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Editar Cadastro do Docente</DialogTitle>
+            <DialogDescription>Modifique as credenciais básicas do professor.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Nome Completo</label>
+              <input type="text" value={editTeacherName} onChange={(e) => setEditTeacherName(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-slate-50 focus:bg-white" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">E-mail Institucional</label>
+              <input type="email" value={editTeacherEmail} onChange={(e) => setEditTeacherEmail(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-slate-50 focus:bg-white" />
+            </div>
+            <button 
+              onClick={() => editingTeacherId && updateTeacherMutation.mutate({ id: editingTeacherId, name: editTeacherName, email: editTeacherEmail })}
+              disabled={updateTeacherMutation.isPending || !editTeacherName.trim()}
+              className="w-full bg-indigo-600 text-white text-sm font-medium py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
+            >
+              {updateTeacherMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Salvar Alterações'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }
