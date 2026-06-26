@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { GraduationCap, BookOpen, Loader2, Plus, CalendarDays, Trash2, Search, Filter } from 'lucide-react';
+import { GraduationCap, BookOpen, Loader2, Plus, CalendarDays, Trash2, Search, Filter, Pencil, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function AbaCursos() {
@@ -17,7 +17,7 @@ export function AbaCursos() {
   const [matrixSearch, setMatrixSearch] = useState('');
   const [matrixPeriodFilter, setMatrixPeriodFilter] = useState('all');
 
-  // Estados para Item da Matriz Curricular
+  // Estados para Item da Matriz Curricular (Criação)
   const [matrixSubjectId, setMatrixSubjectId] = useState('');
   const [matrixPeriodo, setMatrixPeriodo] = useState('1');
   const [matrixTempos, setMatrixTempos] = useState('4');
@@ -25,6 +25,15 @@ export function AbaCursos() {
   const [matrixPodeDividir, setMatrixPodeDividir] = useState(false);
   const [tempoInicio, setTempoInicio] = useState(''); 
   const [isExclusiva, setIsExclusiva] = useState(false); 
+
+  // Estados de Edição da Matriz (Modal)
+  const [editingItem, setEditingItem] = useState<any | null>(null);
+  const [editPeriodo, setEditPeriodo] = useState('1');
+  const [editTempos, setEditTempos] = useState('4');
+  const [editDiaObrigatorio, setEditDiaObrigatorio] = useState('');
+  const [editPodeDividir, setEditPodeDividir] = useState(false);
+  const [editTempoInicio, setEditTempoInicio] = useState(''); 
+  const [editIsExclusiva, setEditIsExclusiva] = useState(false);
 
   // Queries
   const { data: courses, isLoading: loadingCourses } = useQuery({
@@ -78,6 +87,21 @@ export function AbaCursos() {
       toast.success('Disciplina removida da matriz.');
       queryClient.invalidateQueries({ queryKey: ['courseMatrix', selectedCourseId] });
     },
+  });
+
+  // Nova Mutation: Editar Vínculo da Matriz
+  const editMatrixMutation = useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: any }) => {
+      return (await api.put(`/courses/${id}/matrix`, payload)).data;
+    },
+    onSuccess: () => {
+      toast.success('Disciplina da matriz atualizada com sucesso!');
+      queryClient.invalidateQueries({ queryKey: ['courseMatrix', selectedCourseId] });
+      setEditingItem(null); // Fecha o modal de edição
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || 'Erro ao atualizar disciplina da matriz.');
+    }
   });
 
   // Lógica de Filtragem
@@ -284,7 +308,7 @@ export function AbaCursos() {
                     />
                   </div>
                   <div className="relative">
-                    <Filter className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <Filter className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-none" />
                     <select 
                       value={matrixPeriodFilter} 
                       onChange={(e) => setMatrixPeriodFilter(e.target.value)} 
@@ -361,7 +385,25 @@ export function AbaCursos() {
                                 <span className="text-slate-400 italic font-light text-[11px]">Livre</span>
                               )}
                             </td>
-                            <td className="p-3 text-center">
+                            <td className="p-3 text-center flex items-center justify-center gap-1.5">
+                              {/* Botão de Edição */}
+                              <button 
+                                onClick={() => {
+                                  setEditingItem(sub);
+                                  setEditPeriodo(sub.CourseSubject.periodo_letivo.toString());
+                                  setEditTempos(sub.CourseSubject.carga_tempos.toString());
+                                  setEditDiaObrigatorio(sub.CourseSubject.dia_obrigatorio || '');
+                                  setEditPodeDividir(sub.CourseSubject.pode_dividir);
+                                  setEditTempoInicio(sub.CourseSubject.tempo_inicio?.toString() || '');
+                                  setEditIsExclusiva(sub.CourseSubject.is_exclusiva || false);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                title="Editar Disciplina na Matriz"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              
+                              {/* Botão de Exclusão */}
                               <button 
                                 onClick={() => { if(confirm(`Remover ${sub.nome} da matriz?`)) removeMatrixMutation.mutate(sub.id); }}
                                 className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
@@ -382,6 +424,119 @@ export function AbaCursos() {
           </div>
         )}
       </div>
+
+      {/* MODAL DE EDIÇÃO DE DISCIPLINA DA MATRIZ */}
+      {editingItem && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-indigo-400" />
+                <h3 className="font-bold text-sm">Editar Disciplina na Matriz</h3>
+              </div>
+              <button 
+                onClick={() => setEditingItem(null)} 
+                className="p-1 hover:bg-slate-800 rounded transition-colors text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-5 space-y-4">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Disciplina Selecionada</p>
+                <p className="font-bold text-slate-900 text-xs mt-0.5">{editingItem.codigo} - {editingItem.nome}</p>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Período Ideal</label>
+                  <select value={editPeriodo} onChange={(e) => setEditPeriodo(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500">
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map(p => <option key={p} value={p}>{p}º Período</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Carga (Tempos Semanais)</label>
+                  <select value={editTempos} onChange={(e) => setEditTempos(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500">
+                    {[1, 2, 3, 4, 5, 6].map(t => <option key={t} value={t}>{t} Tempos {t === 1 ? '(DUCE)' : ''}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Dia Fixo da Semana (Opcional)</label>
+                  <select value={editDiaObrigatorio} onChange={(e) => setEditDiaObrigatorio(e.target.value)} className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500">
+                    <option value="">Livre (Algoritmo decide)</option>
+                    {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(d => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 font-bold uppercase block mb-1">Horário de Início (Opcional)</label>
+                  <select 
+                    value={editTempoInicio} 
+                    onChange={(e) => setEditTempoInicio(e.target.value)}
+                    className="w-full border rounded-lg p-2 text-xs bg-white focus:outline-indigo-500"
+                  >
+                    <option value="">Livre (Qualquer horário)</option>
+                    <option value="1">1º Horário</option>
+                    <option value="2">2º Horário</option>
+                    <option value="3">3º Horário</option>
+                    <option value="4">4º Horário</option>
+                    <option value="5">5º Horário</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center gap-2 bg-slate-50 p-2.5 border rounded-lg">
+                  <input 
+                    type="checkbox" 
+                    id="editIsExclusiva"
+                    checked={editIsExclusiva} 
+                    onChange={(e) => setEditIsExclusiva(e.target.checked)} 
+                    className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                  />
+                  <label htmlFor="editIsExclusiva" className="text-[11px] font-medium text-slate-700 cursor-pointer select-none">
+                    <strong className="block text-slate-900">Bloquear dia exclusivo</strong>
+                    Nenhuma outra matéria entrará no mesmo dia que esta disciplina
+                  </label>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none p-1">
+                  <input type="checkbox" checked={editPodeDividir} onChange={(e) => setEditPodeDividir(e.target.checked)} className="rounded border-slate-300 text-indigo-600 h-3.5 w-3.5 focus:ring-indigo-500" />
+                  Permitir divisão em dias diferentes
+                </label>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 px-5 py-3 border-t flex justify-end gap-2">
+              <button 
+                onClick={() => setEditingItem(null)} 
+                className="px-4 py-2 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button 
+                onClick={() => editMatrixMutation.mutate({
+                  id: editingItem.CourseSubject.id,
+                  payload: {
+                    carga_tempos: parseInt(editTempos),
+                    periodo_letivo: parseInt(editPeriodo),
+                    dia_obrigatorio: editDiaObrigatorio || null,
+                    pode_dividir: editPodeDividir,
+                    tempo_inicio: editTempoInicio ? Number(editTempoInicio) : null,
+                    is_exclusiva: editIsExclusiva
+                  }
+                })}
+                disabled={editMatrixMutation.isPending}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {editMatrixMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Salvar Alterações
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
