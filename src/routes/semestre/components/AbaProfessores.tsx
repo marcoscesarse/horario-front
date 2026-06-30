@@ -99,6 +99,34 @@ export function AbaProfessores({ semesterId }: AbaProfessoresProps) {
     onError: (err: any) => toast.error(err.response?.data?.error || 'Erro ao remover professor.')
   });
 
+    // Mutation: Enviar E-mail de Preferências Individual
+  const sendEmailMutation = useMutation({
+    mutationFn: async (teacherId: string) => {
+      return await api.post(`/teachers/${teacherId}/send-preferences-link`, { semesterId });
+    },
+    onSuccess: (_, teacherId) => {
+      const prof = teachers?.find((t: any) => t.id === teacherId);
+      toast.success(`E-mail com formulário enviado para o(a) Prof. ${prof?.name || ''}!`);
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || 'Falha ao enviar e-mail de preferências.');
+    }
+  });
+
+  // Mutation: Enviar E-mail de Preferências para Todos os Professores
+  const sendEmailToAllMutation = useMutation({
+    mutationFn: async () => {
+      return await api.post(`/teachers/semester/${semesterId}/send-preferences-all`);
+    },
+    onSuccess: (res: any) => {
+      toast.success(res.data?.message || 'E-mails de preferência disparados em massa!');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || 'Falha no disparo em massa de e-mails.');
+    }
+  });
+
+
   const handleOpenEdit = (prof: any) => {
     setEditingTeacherId(prof.id);
     setEditTeacherName(prof.name);
@@ -173,12 +201,31 @@ export function AbaProfessores({ semesterId }: AbaProfessoresProps) {
           <div className="font-bold text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-2">
             <Users className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Corpo Docente
           </div>
-          
-          <label className="cursor-pointer inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-[11px] px-2.5 py-1 rounded-lg shadow-sm transition-all">
+           <div className="flex items-center gap-2 flex-wrap">
+
+            {/* 💡 Botão de Disparo em Lote do Formulário de Preferências */}
+            {semesterId && (
+              <button
+                disabled={sendEmailToAllMutation.isPending || !teachers || teachers.length === 0}
+                onClick={() => {
+                  if (confirm("Deseja enviar o formulário de preferências por e-mail para TODOS os professores ativos neste semestre?")) {
+                    sendEmailToAllMutation.mutate();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px] px-2.5 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50"
+                title="Disparar e-mail em massa para os docentes"
+              >
+                {sendEmailToAllMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                <span>Disparar Formulários</span>
+              </button>
+            )}
+
+            <label className="cursor-pointer inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-[11px] px-2.5 py-1 rounded-lg shadow-sm transition-all">
             {importCSVMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" /> : <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
             <span>Importar CSV</span>
-            <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" disabled={importCSVMutation.isPending} />
-          </label>
+              <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" disabled={importCSVMutation.isPending} />
+            </label>
+          </div>
         </div>
         
         {loadingTeachers ? (
@@ -224,6 +271,23 @@ export function AbaProfessores({ semesterId }: AbaProfessoresProps) {
                     </TableCell>
 
                     <TableCell className="p-2.5 text-center flex items-center justify-center gap-1">
+                       {/* 💡 Botão Enviar Link de Preferências Individual por E-mail */}
+                      <button
+                        onClick={() => {
+                          if (confirm(`Deseja enviar o link do formulário de preferências para o e-mail de ${prof.name}?`)) {
+                            sendEmailMutation.mutate(prof.id);
+                          }
+                        }}
+                        disabled={sendEmailMutation.isPending && sendEmailMutation.variables === prof.id}
+                        className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded transition-colors disabled:opacity-50"
+                        title="Enviar formulário por e-mail"
+                      >
+                        {sendEmailMutation.isPending && sendEmailMutation.variables === prof.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                       {/* Botão Copiar Link */}
                       <button
                         onClick={() => handleCopyLink(prof)}
